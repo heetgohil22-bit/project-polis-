@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Project Polis | Civic Dispatch &amp; Global Command</title>
+  <link href="https://unpkg.com/maplibre-gl@5.8.0/dist/maplibre-gl.css" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+
+<body>
+  <!-- INTRO OVERLAY -->
+  <div id="intro-overlay">
+    <div class="intro-card">
+      <div class="intro-kicker">CIVIC DISPATCH &amp; SPATIAL COMMAND</div>
+      <h1 class="intro-title">PROJECT POLIS</h1>
+      <p class="intro-text">A calm, full-screen global map for real-time civic reporting, bearing telemetry, and dispatch accountability.</p>
+      <button class="intro-btn" id="initMapBtn">Open Live Global Map</button>
+    </div>
+    <div class="intro-status">STATUS: GLOBAL TELEMETRY &amp; DISPATCH READY</div>
+  </div>
+
+  <!-- SLIM TOP NAVIGATION BAR -->
+  <header id="toolbar">
+    <div class="header-left">
+      <div class="brand-row">
+        <span class="pulse-dot" title="Live Server Connected"></span>
+        <h1>PROJECT POLIS</h1>
+        <span class="brand-sub">// CIVIC DISPATCH</span>
+      </div>
+      <span id="adminModePill" class="mode-pill public">&#9679; PUBLIC READ-ONLY</span>
+      <div class="view-switch">
+        <button class="view-btn active" id="btn-command" onclick="switchView('command')">Map View</button>
+        <button class="view-btn" id="btn-kanban" onclick="switchView('kanban')">Kanban Board</button>
+      </div>
+    </div>
+
+    <div class="header-clock">
+      <span class="clock-label">SYSTEM TIME</span>
+      <div id="liveClock" class="clock-time">--:--:--</div>
+    </div>
+
+    <div class="header-right">
+      <div class="header-totals">
+        <span>Active: <strong id="m-active">0</strong></span>
+        <span class="sep">&middot;</span>
+        <span>Resolved: <strong id="m-resolved" class="num-sage">0</strong> (<strong id="m-rate">0%</strong>)</span>
+      </div>
+      <button type="button" id="openRaiseModalBtn" class="cta-btn">+ New Incident</button>
+      <button type="button" id="adminToggleBtn" class="auth-pill">&#128274; Admin Login</button>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- FULL-SCREEN MAP COMMAND VIEW -->
+    <div id="command-view" class="active">
+      <div id="map-stage">
+        <canvas id="space-canvas" aria-hidden="true"></canvas>
+        <div id="globe-map"></div>
+
+        <!-- TOP-LEFT FLOATING CONTROLS: RADAR TOGGLE + SEARCH + QUICK VIEWS -->
+        <div class="map-overlay-top-left">
+          <div class="top-left-actions">
+            <button type="button" id="radarDrawerBtn" class="drawer-toggle-btn" onclick="toggleRadarDrawer()">
+              &#128225; Radar &amp; Telemetry
+            </button>
+            <button type="button" id="add-pin-btn" class="drawer-toggle-btn pin-btn" onclick="togglePinMode()">
+              + Drop Pin
+            </button>
+          </div>
+
+          <form id="placeSearchForm" class="globe-search-form">
+            <span class="search-icon">&#128269;</span>
+            <input type="text" id="placeSearchInput"
+              placeholder="Search anywhere on Earth (Mumbai, Tokyo, London)..." autocomplete="off" />
+            <button type="submit">Fly</button>
+          </form>
+
+          <div class="map-controls-inline">
+            <button type="button" class="mini-map-btn" onclick="focusFullGlobe()">&#127757; Globe</button>
+            <button type="button" class="mini-map-btn" id="liveGpsBtn" onclick="locateUserLive()">&#128205; My GPS</button>
+            <button type="button" class="mini-map-btn" onclick="focusDispatchHQ()">&#127970; HQ</button>
+            <div class="layer-switch" title="Map Layer">
+              <button type="button" class="layer-btn active" data-layer="street" onclick="setMapLayer('street')">Street</button>
+              <button type="button" class="layer-btn" data-layer="dark" onclick="setMapLayer('dark')">Dark</button>
+              <button type="button" class="layer-btn" data-layer="satellite" onclick="setMapLayer('satellite')">Sat</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- TOP-RIGHT FLOATING CONTROL: DISPATCH FEED TOGGLE -->
+        <div class="map-overlay-top-right">
+          <button type="button" id="feedDrawerBtn" class="drawer-toggle-btn feed-toggle-btn" onclick="toggleFeedDrawer()">
+            &#128203; Dispatch Feed <span class="count-badge" id="feedBtnCount">0</span>
+          </button>
+        </div>
+
+        <!-- BOTTOM-CENTER FLOATING CALLOUT CARD -->
+        <div id="map-callout" class="map-callout hidden">
+          <div class="callout-head">
+            <span class="callout-title" id="co-title">INCIDENT TELEMETRY</span>
+            <button type="button" class="callout-close" onclick="hideCallout()">&#10005;</button>
+          </div>
+          <div class="callout-rows">
+            <div><span>DIRECTION</span> <strong id="co-dir">—</strong></div>
+            <div><span>RAISED</span> <strong id="co-raised">—</strong></div>
+            <div><span>ETA</span> <strong id="co-eta" class="num-accent">—</strong></div>
+            <div><span>STATUS</span> <strong id="co-status">—</strong></div>
+          </div>
+          <div class="callout-progress-track">
+            <div class="callout-progress-fill" id="co-progress" style="width: 0%"></div>
+          </div>
+          <div class="callout-foot">
+            <span id="co-loc">—</span>
+            <button type="button" class="callout-inspect-btn" onclick="inspectCalloutIssue()">Inspect / Edit &rarr;</button>
+          </div>
+        </div>
+
+        <!-- LEFT SLIDE-OVER DRAWER: RADAR & TELEMETRY -->
+        <aside id="radarDrawer" class="slide-drawer left-drawer" aria-hidden="true">
+          <div class="drawer-header">
+            <div>
+              <h2>RADAR &amp; TELEMETRY</h2>
+              <p class="drawer-sub">Bearing &amp; distance from active hub</p>
+            </div>
+            <div class="drawer-header-actions">
+              <div class="radar-scope-switch">
+                <button type="button" class="scope-btn active" data-scope="local" onclick="setRadarScope('local')">5 km</button>
+                <button type="button" class="scope-btn" data-scope="globe" onclick="setRadarScope('globe')">Globe</button>
+              </div>
+              <button type="button" class="drawer-close" onclick="closeRadarDrawer()" aria-label="Close radar">&#10005;</button>
+            </div>
+          </div>
+
+          <div class="radar-stage">
+            <svg id="polar-radar" viewBox="0 0 320 320" xmlns="http://www.w3.org/2000/svg"></svg>
+          </div>
+
+          <div class="radar-stats">
+            <div class="r-stat-row">
+              <span>AVG RESOLUTION</span>
+              <strong id="r-avg-res">—</strong>
+            </div>
+            <div class="r-stat-row">
+              <span>ACTIVE DISPATCHES</span>
+              <strong id="r-active" class="num-accent">0</strong>
+            </div>
+            <div class="r-stat-row">
+              <span>RESOLVED INCIDENTS</span>
+              <strong id="r-resolved" class="num-sage">0</strong>
+            </div>
+          </div>
+        </aside>
+
+        <!-- RIGHT SLIDE-OVER DRAWER: DISPATCH FEED -->
+        <aside id="feedDrawer" class="slide-drawer right-drawer" aria-hidden="true">
+          <div class="drawer-header">
+            <div>
+              <h2>DISPATCH FEED</h2>
+              <p class="drawer-sub" id="drawerAccessSub">Public read-only &middot; Log in for Admin controls</p>
+            </div>
+            <button type="button" class="drawer-close" onclick="closeFeedDrawer()" aria-label="Close feed">&#10005;</button>
+          </div>
+
+          <div class="feed-filters">
+            <button class="filter-btn active" data-filter="ALL">All</button>
+            <button class="filter-btn" data-filter="new">Pending (<span id="f-cnt-new">0</span>)</button>
+            <button class="filter-btn" data-filter="inprogress">In Progress (<span id="f-cnt-inprogress">0</span>)</button>
+            <button class="filter-btn" data-filter="resolved">Resolved (<span id="f-cnt-resolved">0</span>)</button>
+          </div>
+
+          <div id="dispatchFeed" class="dispatch-feed"></div>
+        </aside>
+      </div>
+    </div>
+
+    <!-- KANBAN VIEW -->
+    <div id="kanban-view">
+      <div id="kanban-scroll">
+        <div id="kanban-board">
+          <div class="k-col">
+            <div class="k-col-header">
+              <span>&#128229; Pending / New</span>
+              <span class="k-col-count" id="cnt-new">0</span>
+            </div>
+            <div class="k-cards" id="cards-new" data-status="new" ondragover="colDragOver(event)"
+              ondragleave="colDragLeave(event)" ondrop="colDrop(event)"></div>
+          </div>
+          <div class="k-col">
+            <div class="k-col-header">
+              <span>&#9881; In Progress</span>
+              <span class="k-col-count" id="cnt-inprogress">0</span>
+            </div>
+            <div class="k-cards" id="cards-inprogress" data-status="inprogress" ondragover="colDragOver(event)"
+              ondragleave="colDragLeave(event)" ondrop="colDrop(event)"></div>
+          </div>
+          <div class="k-col">
+            <div class="k-col-header">
+              <span>&#10003; Resolved</span>
+              <span class="k-col-count" id="cnt-resolved">0</span>
+            </div>
+            <div class="k-cards" id="cards-resolved" data-status="resolved" ondragover="colDragOver(event)"
+              ondragleave="colDragLeave(event)" ondrop="colDrop(event)"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- PUBLIC REPORT / NEW INCIDENT MODAL -->
+  <div id="submit-overlay" class="modal hidden" onclick="modalBackdropClick(event, 'submit-overlay')">
+    <div class="modal-content">
+      <div class="modal-header-row">
+        <h3>&#128205; New Incident / Dispatch</h3>
+        <button type="button" class="panel-close" onclick="closeSubmitForm()">&#10005;</button>
+      </div>
+
+      <div class="form-row">
+        <label class="form-label">Select Issue Symbol</label>
+        <div class="symbol-picker" id="f-symbol-chips">
+          <button type="button" class="sym-btn selected" data-sym="&#128680;">&#128680; Alert</button>
+          <button type="button" class="sym-btn" data-sym="&#128679;">&#128679; Road</button>
+          <button type="button" class="sym-btn" data-sym="&#9889;">&#9889; Power</button>
+          <button type="button" class="sym-btn" data-sym="&#128167;">&#128167; Water</button>
+          <button type="button" class="sym-btn" data-sym="&#128465;&#65039;">&#128465;&#65039; Waste</button>
+          <button type="button" class="sym-btn" data-sym="&#128293;">&#128293; Fire</button>
+          <button type="button" class="sym-btn" data-sym="&#127795;">&#127795; Tree</button>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <label class="form-label">Category</label>
+        <div class="chip-row" id="f-cat-chips"></div>
+      </div>
+
+      <div class="form-row">
+        <label class="form-label">Title *</label>
+        <input class="field" id="f-title" type="text" placeholder="e.g. Main Water Pipeline Burst" />
+      </div>
+
+      <div class="form-row">
+        <div class="loc-label-row">
+          <label class="form-label" style="margin-bottom:0">Location Name *</label>
+          <button type="button" class="mini-gps-btn" onclick="useLiveLocationInForm()">&#128205; Use My Live GPS</button>
+        </div>
+        <input class="field" id="f-location" type="text" placeholder="e.g. Shibuya, Tokyo or Andheri, Mumbai" />
+      </div>
+
+      <div class="form-row coord-row">
+        <div>
+          <label class="form-label">Latitude</label>
+          <input class="field" id="f-lat" type="number" step="any" />
+        </div>
+        <div>
+          <label class="form-label">Longitude</label>
+          <input class="field" id="f-lng" type="number" step="any" />
+        </div>
+      </div>
+
+      <div class="form-row">
+        <label class="form-label">Description</label>
+        <textarea class="field" id="f-desc" placeholder="Describe what is happening..."></textarea>
+      </div>
+
+      <button type="button" class="save-btn" onclick="submitIssue()">Submit Incident</button>
+    </div>
+  </div>
+
+  <!-- ADMIN EDIT / ETA / DETAILS MODAL -->
+  <div id="editModal" class="modal hidden" onclick="modalBackdropClick(event, 'editModal')">
+    <div class="modal-content">
+      <div class="modal-header-row">
+        <h3>&#128736;&#65039; Admin Incident &amp; ETA Editor</h3>
+        <button type="button" class="panel-close" onclick="closeEditModal()">&#10005;</button>
+      </div>
+      <form id="editForm">
+        <input type="hidden" id="e-id" />
+
+        <div class="form-row">
+          <label class="form-label">Symbol</label>
+          <div class="symbol-picker" id="e-symbol-chips">
+            <button type="button" class="sym-btn" data-sym="&#128680;">&#128680;</button>
+            <button type="button" class="sym-btn" data-sym="&#128679;">&#128679;</button>
+            <button type="button" class="sym-btn" data-sym="&#9889;">&#9889;</button>
+            <button type="button" class="sym-btn" data-sym="&#128167;">&#128167;</button>
+            <button type="button" class="sym-btn" data-sym="&#128465;&#65039;">&#128465;&#65039;</button>
+            <button type="button" class="sym-btn" data-sym="&#128293;">&#128293;</button>
+            <button type="button" class="sym-btn" data-sym="&#127795;">&#127795;</button>
+            <button type="button" class="sym-btn" data-sym="&#9989;">&#9989;</button>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <label class="form-label">Title *</label>
+          <input class="field" id="e-title" type="text" required />
+        </div>
+
+        <div class="form-row">
+          <label class="form-label">Location Name *</label>
+          <input class="field" id="e-location" type="text" required />
+        </div>
+
+        <div class="form-row">
+          <label class="form-label">Description</label>
+          <textarea class="field" id="e-desc"></textarea>
+        </div>
+
+        <div class="form-row coord-row">
+          <div>
+            <label class="form-label">Category</label>
+            <select class="field" id="e-category">
+              <option value="infrastructure">Infrastructure</option>
+              <option value="sanitation">Sanitation</option>
+              <option value="safety">Safety</option>
+              <option value="greenery">Greenery</option>
+            </select>
+          </div>
+          <div>
+            <label class="form-label">Status</label>
+            <select class="field" id="e-status">
+              <option value="new">Pending</option>
+              <option value="inprogress">In Progress</option>
+              <option value="resolved">Resolved</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <label class="form-label">Estimated Arrival (ETA)</label>
+          <div class="eta-row">
+            <input class="field" id="e-eta-mins" type="number" min="1" placeholder="Minutes from now (e.g. 14)" />
+            <button type="button" class="eta-apply-btn" onclick="applyEditEta()">Set ETA</button>
+          </div>
+          <input class="field" id="e-eta" type="text" placeholder="ISO timestamp or status text" style="margin-top:6px" />
+        </div>
+
+        <div class="form-row">
+          <label class="form-label">Resources &amp; Links</label>
+          <div id="e-resources"></div>
+          <button type="button" class="add-link-btn" onclick="addEditResource()">+ Add resource link</button>
+        </div>
+
+        <div class="edit-modal-actions">
+          <button type="submit" class="save-btn">Save Admin Changes</button>
+          <button type="button" class="delete-btn" onclick="deleteEditIssue()">&#128465;&#65039; Delete</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ADMIN LOGIN MODAL -->
+  <div id="loginModal" class="modal hidden" onclick="modalBackdropClick(event, 'loginModal')">
+    <div class="modal-content small">
+      <div class="modal-header-row">
+        <h3>&#128272; Admin Authentication</h3>
+        <button type="button" class="panel-close" onclick="closeLoginModal()">&#10005;</button>
+      </div>
+      <form id="loginForm">
+        <div id="loginError" class="login-error hidden" role="alert"></div>
+        <label class="form-label" style="margin-top:6px">Username</label>
+        <input class="field" type="text" id="adminUser" required autocomplete="username" />
+        <label class="form-label" style="margin-top:10px">Password</label>
+        <input class="field" type="password" id="adminPass" required autocomplete="current-password" />
+        <button type="submit" class="save-btn" style="margin-top:14px">Unlock Admin Controls</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="https://unpkg.com/maplibre-gl@5.8.0/dist/maplibre-gl.js"></script>
+  <script src="script.js"></script>
+</body>
+
+</html>

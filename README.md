@@ -1,133 +1,42 @@
-# Project Polis — CivicMap
+# Project Polis — Global Civic Dispatch & Command
 
-**A dual-mode civic interface for spatial reporting and accountability — syncing geography with status.**
+**A full-stack, 3-column civic command center featuring an interactive 3D Earth Globe, polar bearing radar, live GPS & minute-by-minute ETA tracking, Kanban accountability, and JWT Admin RBAC.**
 
-Project Polis (`CivicMap`) is a zero-dependency, browser-based civic issue tracker that pairs an interactive vector locality map with a live Kanban accountability board. Citizens and operators can drop pins directly onto city zones, inspect and upvote reports, attach resource links, and drag issues across resolution stages while all metrics and views stay synchronized in real time.
+Project Polis pairs a **MapLibre GL 3D Earth Globe** (smoothly zooming from global space view down to street-level navigation anywhere on Earth) with a live polar bearing radar, an interactive dispatch feed, and a drag-and-drop Kanban board—backed by **Node.js, Express, SQLite, and JWT authentication**.
 
 ---
 
 ## Table of Contents
 
 - [Features](#features)
-- [Getting Started](#getting-started)
-- [Usage Guide](#usage-guide)
-- [Architecture & Data Model](#architecture--data-model)
 - [Project Structure](#project-structure)
-- [Customization](#customization)
-- [Known Notes](#known-notes)
+- [Getting Started](#getting-started)
+- [Admin Authentication & RBAC](#admin-authentication--rbac)
+- [API Reference](#api-reference)
+- [Data Model & Spatial Math](#data-model--spatial-math)
+- [Legacy Standalone Version](#legacy-standalone-version)
 
 ---
 
 ## Features
 
-### 1. Dual-Mode Interface (Map + Kanban)
-- **Map View**: Interactive `800 × 500` SVG locality canvas partitioned into four zones (**North Zone**, **South Zone**, **East Zone**, and **Market Zone**) with 38 city blocks.
-  - **Pan & Zoom**: Click and drag to pan across the canvas; scroll with the mouse wheel for cursor-centered zooming (`0.3×` to `5×`).
-  - **Live Minimap**: Bottom-left overview showing all city blocks, color-coded issue markers, and the active viewport rectangle.
-  - **Pin Drop Mode**: Toggle **+ Drop pin** to place a crosshair anywhere on the map and report an issue at exact `(x, y)` coordinates.
-  - **Visual Pin Encoding**: Teardrop pins colored by category with an inner status indicator dot (`New`, `In progress`, `Resolved`) and an inline `▲` upvote badge.
-- **Kanban View**: Three-column workflow board (**New**, **In progress**, **Resolved**).
-  - **Drag-and-Drop Status Updates**: Drag cards between columns to immediately update issue status and recalculate completion metrics.
-  - **Priority Sorting**: Cards within each column automatically sort by descending community upvotes.
-  - **Cross-View Navigation**: Clicking any Kanban card switches to **Map View** and opens that issue's inspector panel.
+### 1. Minimal Editorial Global Map & Slide-Over Drawers (`public/`)
+- **Editorial Light Palette**: Soft Alabaster White (`#FAF9F6`) background, Warm Sand Beige (`#F2EFE9`) floating controls and drawers, Stone (`#E2DDD5`) borders, Charcoal Ink (`#1C1B18`) primary text, Muted Taupe (`#6E6A63`) labels, and Civic Slate Blue (`#2B5B84`) accents.
+- **Slim Top Navigation Bar**: Live ticking system clock, mode badge (`PUBLIC READ-ONLY` / `ADMIN MODE ACTIVE`), view switch (**Map View** / **Kanban Board**), `+ New Incident`, Admin login/logout, and live active/resolved counters.
+- **Full-Screen 3D Globe & Street Map (MapLibre GL + CARTO)**:
+  - **Street (Light) Default**: Opens on CARTO's light Voyager vector style (`Street` / `Dark` / `Sat` switcher) with 3D globe projection at world zoom (`🌍 Globe`) and street-level zoom anywhere on Earth (`🏢 HQ` or clicking any incident).
+  - **Global Search & Reverse Geocoding**: Search any city, landmark, or street worldwide via OpenStreetMap Nominatim (`Fly`), or toggle **`+ Drop Pin`** to click anywhere on Earth and auto-resolve the address.
+  - **Live GPS (`📍 My GPS`)**: Tracks your real-time browser GPS location (`navigator.geolocation.watchPosition`) with a live indicator, updating bearings and distances relative to your position.
+  - **Live Dispatch Callout & Moving Route Unit**: Bottom-center telemetry callout (`DIRECTION`, `RAISED`, `ETA`, `STATUS`) with progress bar, dashed GeoJSON route line, and animated `🚐` response unit for `In Progress` dispatches.
+- **Left Slide-Over Drawer (`📡 Radar & Telemetry`)**: Smooth Warm Beige drawer containing the polar SVG radar (`5 km` / `Globe` toggle), bearing ray to the active incident, and live **AVG RESOLUTION**, **ACTIVE DISPATCHES**, and **RESOLVED INCIDENTS** counters.
+- **Right Slide-Over Drawer (`📋 Dispatch Feed`)**: Smooth Warm Beige drawer with status filter tabs (`All`, `Pending`, `In Progress`, `Resolved`), spacious cards (`16px` gap, `20px` padding), public `▲` upvotes, and Admin-only inline **`Edit Details`**, **`Set ETA`**, **`Mark Resolved` / `Reopen`**, and one-click symbol strip (`🚨`, `🚧`, `⚡`, `💧`, `🗑️`, `🔥`, `🌳`, `✅`).
 
-### 2. Issue Inspector Side Panel
-Clicking any map pin (or Kanban card) opens the slide-out inspector panel to:
-- Edit the issue **Title** and **Description / Notes**.
-- Reassign **Category** (`Infrastructure`, `Sanitation`, `Safety`, `Greenery`).
-- Transition **Status** (`New`, `In progress`, `Resolved`).
-- Increment **community upvotes** (`▲ Upvote`).
-- Attach or remove **Resources & Links** (URLs or reference notes).
+### 2. Kanban Board View
+- Three drag-and-drop columns (**Pending / New**, **In Progress**, **Resolved**) sorted by descending community upvotes; clicking a card flies to its location on the 3D Globe.
 
-### 3. Real-Time Civic Telemetry
-The top toolbar and floating completion badge dynamically compute and display:
-- **Issues**: Total reported issues.
-- **Resolved**: Percentage of issues marked `Resolved` (mirrored in the map's progress bar pill).
-- **Top Category**: Category with the highest volume of reports.
-- **Hot Zone**: Zone (`North`, `South`, `East`, or `Market`) containing the most reported issues.
-
-### 4. Client-Side Persistence & Seed Dataset
-- Automatically persists state (`issues` and `nextId`) to `localStorage` under the key `civicmap_v2`.
-- On first launch (when `localStorage` is empty), seeds **8 sample civic issues** across all four zones and categories so the interface is immediately explorable.
-
----
-
-## Getting Started
-
-Project Polis is a single-file static web application with **no build step, bundler, or backend dependencies**.
-
-### Option 1: Open Directly in a Browser
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/heetgohil22-bit/project-polis-.git
-   cd project-polis-
-   ```
-2. Open `index.html` directly in any modern browser (Chrome, Edge, Firefox, Safari).
-
-### Option 2: Serve Locally
-If you prefer serving over HTTP:
-
-```bash
-# Using Python
-python -m http.server 8080
-
-# Or using Node.js
-npx serve .
-```
-
-Then visit `http://localhost:8080` (or the port printed by your server).
-
----
-
-## Usage Guide
-
-1. **Initialize**: Click **Initialize Locality Map** on the `PROJECT POLIS` splash overlay.
-2. **Explore Issues**: Pan and zoom around the SVG map, or switch to **Kanban view** in the top toolbar to see issues grouped by status.
-3. **Report a New Issue**:
-   - Click **+ Drop pin** in the top-right corner of the map.
-   - Click the target location on the map.
-   - Fill in the **Title**, **Description**, and select a **Category**, then click **Submit issue**.
-4. **Triage & Update**:
-   - Click a pin on the map to edit its details, add resource links, upvote, or change its status in the side panel, then click **Save changes** for text edits.
-   - Or switch to **Kanban view** and drag cards across **New** → **In progress** → **Resolved**.
-5. **Reset Demo Data**: To restore the initial 8 seeded issues, clear `civicmap_v2` from your browser's `localStorage` (e.g., via DevTools Application/Storage tab or `localStorage.removeItem('civicmap_v2')` in the console) and reload the page.
-
----
-
-## Architecture & Data Model
-
-All markup, styling, and application logic currently reside in `index.html`.
-
-### Issue Object Schema
-Each issue stored in `state.issues` follows this structure:
-
-```json
-{
-  "id": 1,
-  "title": "Waterlogging near market",
-  "desc": "Street floods every monsoon season. Affects 200+ vendors and commuters daily.",
-  "category": "sanitation",
-  "status": "new",
-  "upvotes": 47,
-  "x": 480,
-  "y": 310,
-  "resources": ["https://example.com/report/12"]
-}
-```
-
-### Categories & Statuses
-| Key | Label | Accent Color |
-| --- | --- | --- |
-| `infrastructure` | Infrastructure | `#185FA5` |
-| `sanitation` | Sanitation | `#0F6E56` |
-| `safety` | Safety | `#993C1D` |
-| `greenery` | Greenery | `#3B6D11` |
-
-| Status Key | Column / Chip Label |
-| --- | --- |
-| `new` | New |
-| `inprogress` | In progress |
-| `resolved` | Resolved |
+### 3. Role-Based Access Control (Public vs. Admin)
+- **Public Users**: Can explore the 3D globe, radar, feed, and Kanban board; raise new incidents (`+ New Incident / Dispatch` or `+ Drop Pin`); and upvote priorities.
+- **Authenticated Admins (JWT)**: Can edit incident metadata, change symbols, schedule ETAs, drag Kanban cards across statuses, mark incidents resolved (automatically locking `resolved_at` and resolution duration), and delete records.
 
 ---
 
@@ -135,25 +44,75 @@ Each issue stored in `state.issues` follows this structure:
 
 ```text
 project-polis-/
-├── index.html   # Complete CivicMap application (HTML, CSS, SVG map, and JS logic)
-├── script.js    # Empty placeholder file reserved for modular JS extraction
-├── styles.css   # Empty placeholder file reserved for modular CSS extraction
-└── README.md    # Project documentation
+├── package.json         # Dependencies (express, sqlite3, jsonwebtoken, cors) & start script
+├── server.js            # Express API server, SQLite initialization/seeding, & JWT auth
+├── polis.db             # Auto-generated SQLite database (created on first server run)
+├── public/
+│   ├── index.html       # 3-column Global Command & Kanban dashboard + modals
+│   ├── styles.css       # Dark command-center UI, polar radar, & MapLibre styling
+│   └── script.js        # MapLibre 3D Globe, live GPS, Nominatim geocoding, radar & API client
+├── index.html           # Legacy standalone localStorage CivicMap (kept for reference)
+├── script.js            # Legacy placeholder
+├── styles.css           # Legacy placeholder
+└── README.md            # Project documentation
 ```
 
 ---
 
-## Customization
+## Getting Started
 
-All core configuration constants are defined at the top of the `<script>` block in `index.html`:
-- **`CATS`**: Add, rename, or recolor issue categories.
-- **`STATUS_META`**: Customize workflow statuses and badge colors.
-- **`MAP_W`, `MAP_H`, `ZONES`, `BLOCKS`**: Adjust the SVG coordinate space, zone boundaries, or city block layout.
-- **`seed()`**: Modify or remove the default sample civic issues.
+### Prerequisites
+- [Node.js](https://nodejs.org/) (v18+ recommended; verified on Node v24)
+
+### Run Locally
+1. Clone the repository and enter the directory:
+   ```bash
+   git clone https://github.com/heetgohil22-bit/project-polis-.git
+   cd project-polis-
+   ```
+2. Install dependencies:
+   ```bash
+   npm install
+   ```
+3. Start the full-stack server:
+   ```bash
+   npm start
+   ```
+4. Open **`http://localhost:3000`** in your browser and click **Initialize Global Command**.
+
+> On first launch, `server.js` automatically creates `polis.db` and seeds 8 sample incidents spanning Mumbai HQ, London, New York, Tokyo, Dubai, and Sydney.
 
 ---
 
-## Known Notes
+## Admin Authentication & RBAC
 
-- **Single-File Setup**: `styles.css` and `script.js` are currently 0-byte placeholders; `index.html` contains the active styles and scripts inline.
-- **Browser-Only Storage**: Data is stored locally per browser via `localStorage` (`civicmap_v2`) with no remote sync or multi-user backend.
+Click **🔒 ADMIN LOGIN** in the top-right header to unlock Admin controls:
+
+| Setting | Default Value | Environment Variable |
+| --- | --- | --- |
+| Username | `heetg34` | `ADMIN_USERNAME` |
+| Password | `pass123` | `ADMIN_PASSWORD` |
+| JWT Secret | `super_secret_polis_key_998877` | `JWT_SECRET` |
+| Server Port | `3000` | `PORT` |
+
+If an invalid username or password is entered, `/api/admin/login` returns HTTP `401` with `"The provided username or password is wrong."` Override defaults via environment variables before deploying in production.
+
+---
+
+## API Reference
+
+| Method | Endpoint | Access | Description |
+| --- | --- | --- | --- |
+| `POST` | `/api/admin/login` | Public | Authenticates admin credentials and returns a JWT (`{ token, username }`). |
+| `GET` | `/api/admin/verify` | Admin (JWT) | Validates the current `Authorization: Bearer <token>` header. |
+| `GET` | `/api/complaints` | Public | Lists all complaints ordered newest-first. |
+| `POST` | `/api/complaints` | Public | Creates a new incident (`status: 'new'`, stamps `raised_at`, stores `lat`/`lng` & synced `x`/`y`). |
+| `POST` | `/api/complaints/:id/upvote` | Public | Increments community `upvotes` by 1 and returns the updated record. |
+| `PUT` | `/api/complaints/:id` | Admin (JWT) | Updates title, location, description, category, symbol, status, ETA, or resources; stamps `resolved_at` when resolved. |
+| `DELETE` | `/api/complaints/:id` | Admin (JWT) | Permanently deletes an incident. |
+
+---
+
+## Legacy Standalone Version
+
+The root [`index.html`](index.html) preserves the original single-file, browser-only (`localStorage`) CivicMap prototype as a standalone backup alongside the full-stack application in [`public/`](public/).
